@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState, PageLoader } from "@/components/ui/loading";
 import { clampDiscount, discountAmount as discountValueOf } from "@/lib/invoice-discount";
-import { cn, formatCurrency, formatDate, getStatusColor } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, getStatusColor, invoiceStatus } from "@/lib/utils";
 import { FileText, Plus, Trash2, Loader2, Eye, Search } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/components/ui/toast";
@@ -335,7 +335,7 @@ export default function InvoicesPage() {
                   <TableCell><Badge>{inv.taxType === "gst" ? "GST" : "No Tax"}</Badge></TableCell>
                   <TableCell className="text-right font-semibold">{formatCurrency(inv.totalAmount)}</TableCell>
                   <TableCell className="text-right">{formatCurrency(inv.paidAmount)}</TableCell>
-                  <TableCell><Badge variant={getStatusColor(inv.status)}>{inv.status}</Badge></TableCell>
+                  <TableCell><Badge variant={getStatusColor(invoiceStatus(inv))}>{invoiceStatus(inv)}</Badge></TableCell>
                   <TableCell className="text-right">
                     <Link href={`${base}/invoices/${inv.id}`}>
                       <Button variant="ghost" size="icon"><Eye className="h-4 w-4" /></Button>

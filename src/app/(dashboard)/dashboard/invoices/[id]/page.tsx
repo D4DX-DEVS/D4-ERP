@@ -17,7 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PageLoader } from "@/components/ui/loading";
-import { formatCurrency, formatDate, numberToWords } from "@/lib/utils";
+import { formatCurrency, formatDate, invoiceStatus, numberToWords } from "@/lib/utils";
 import { ArrowLeft, DollarSign, Download, Loader2, MessageCircle, Pencil, Plus, Printer, Receipt, Send, Share2, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useToast } from "@/components/ui/toast";
@@ -395,6 +395,10 @@ export default function InvoiceDetailPage() {
         } : null,
         totalAmount,
         balanceAmount: Math.max(0, totalAmount - paidAmount),
+        // Totals changed, so the payment status must follow (e.g. a discount that clears the balance)
+        ...(["paid", "partial", "sent"].includes(invoice.status) && paidAmount > 0
+          ? { status: Math.round((totalAmount - paidAmount) * 100) <= 0 ? "paid" : "partial" }
+          : {}),
         notes: editForm.notes,
         terms: editForm.terms,
       });
@@ -584,7 +588,7 @@ export default function InvoiceDetailPage() {
       return window.location.href;
     }
 
-    const docType = invoice.type === "quotation" ? "Quotation" : (invoice.status === "paid" ? "Receipt" : "Invoice");
+    const docType = invoice.type === "quotation" ? "Quotation" : (invoiceStatus(invoice) === "paid" ? "Receipt" : "Invoice");
     const clientName = client?.companyName || "Client";
     const shareUrl = window.location.href;
 
@@ -723,7 +727,7 @@ export default function InvoiceDetailPage() {
         </Link>
         <div className="flex-1">
           <h1 className="text-xl font-bold sm:text-2xl">{invoice.invoiceNumber}</h1>
-          <p className="text-sm text-gray-500">{invoice.type === "quotation" ? "Quotation" : (invoice.status === "paid" ? "Receipt" : "Invoice")}</p>
+          <p className="text-sm text-gray-500">{invoice.type === "quotation" ? "Quotation" : (invoiceStatus(invoice) === "paid" ? "Receipt" : "Invoice")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {invoice.status === "draft" && (
@@ -776,7 +780,7 @@ export default function InvoiceDetailPage() {
                 {appGstNumber && <p className="text-sm text-gray-500">GST: {appGstNumber}</p>}
               </div>
               <div className="text-right">
-                <h3 className="text-xl font-bold">{invoice.type === "quotation" ? "QUOTATION" : (invoice.status === "paid" ? "RECEIPT" : "INVOICE")}</h3>
+                <h3 className="text-xl font-bold">{invoice.type === "quotation" ? "QUOTATION" : (invoiceStatus(invoice) === "paid" ? "RECEIPT" : "INVOICE")}</h3>
                 <p className="mt-1 text-sm text-gray-600">#{invoice.invoiceNumber}</p>
                 <p className="text-sm text-gray-500">Date: {(invoice.date || invoice.createdAt) ? formatDate(new Date(((invoice.date || invoice.createdAt)!).seconds * 1000)) : "—"}</p>
                 {invoice.dueDate && <p className="text-sm text-gray-500">Due: {formatDate(new Date(invoice.dueDate.seconds * 1000))}</p>}
@@ -941,6 +945,12 @@ export default function InvoiceDetailPage() {
 
               <div className="mt-2 grid grid-cols-2 gap-4 text-xs text-gray-500">
                 <div>
+                  {invoice.discount?.value > 0 && (
+                    <>
+                      <div className="flex justify-between py-0.5"><span>Subtotal</span><span>{formatCurrency(invoice.subtotal)}</span></div>
+                      <div className="flex justify-between py-0.5"><span>Discount{invoice.discount.type === "percentage" ? ` (${invoice.discount.value}%)` : ""}</span><span>-{formatCurrency(discountAmount(invoice.discount, invoice.subtotal))}</span></div>
+                    </>
+                  )}
                   <div className="flex justify-between py-0.5"><span>Invoice Total</span><span>{formatCurrency(invoice.totalAmount)}</span></div>
                   <div className="flex justify-between py-0.5"><span>Total Paid</span><span>{formatCurrency(invoice.paidAmount ?? 0)}</span></div>
                   <div className="flex justify-between py-0.5 font-semibold text-gray-700"><span>Balance Due</span><span>{formatCurrency(invoice.balanceAmount ?? 0)}</span></div>

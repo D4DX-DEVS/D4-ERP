@@ -34,6 +34,13 @@ export function getInitials(firstName: string, lastName: string): string {
   return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
 }
 
+/** Stored status, except a settled invoice (paid > 0, nothing owed) always reads "paid". */
+export function invoiceStatus(inv: { status: string; totalAmount: number; paidAmount?: number }): string {
+  const paid = inv.paidAmount ?? 0;
+  const settled = paid > 0 && Math.round((inv.totalAmount - paid) * 100) <= 0;
+  return settled && inv.status !== "cancelled" ? "paid" : inv.status;
+}
+
 export function getStatusColor(status: string): string {
   const colors: Record<string, string> = {
     active: "bg-green-100 text-green-800",
