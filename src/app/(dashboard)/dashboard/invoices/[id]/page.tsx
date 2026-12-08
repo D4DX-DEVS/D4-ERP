@@ -160,16 +160,34 @@ export default function InvoiceDetailPage() {
     e.preventDefault();
     if (!invoice) return;
     setSaving(true);
+    let paymentId: string | undefined;
+    let receiptId: string | undefined;
     try {
+      // Re-read the invoice: the page copy can be stale if someone else just paid it.
+      const fresh = await getDocument<Invoice>("invoices", invoiceId);
+      if (!fresh) throw new Error("Invoice not found");
+      const round2 = (n: number) => Math.round(n * 100) / 100;
+      const balance = round2(fresh.totalAmount - (fresh.paidAmount ?? 0));
+      const amount = round2(payForm.amount);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        toast("error", "Enter a payment amount greater than 0");
+        return;
+      }
+      if (amount > balance) {
+        toast("error", `Amount exceeds the balance due (${formatCurrency(balance)})`);
+        setInvoice(fresh);
+        return;
+      }
+
       const receiptNumber = await generateDocNumber({
         series: "receipt",
         company: company ?? undefined,
         settings: appSettings ?? undefined,
       });
 
-      const paymentId = await createDocument("invoicePayments", {
+      paymentId = await createDocument("invoicePayments", {
         invoiceId,
-        amount: payForm.amount,
+        amount,
         date: Timestamp.fromDate(new Date(payForm.date)),
         paymentMode: payForm.paymentMode,
         referenceNo: payForm.referenceNo,
@@ -178,7 +196,7 @@ export default function InvoiceDetailPage() {
         createdBy: user?.staffId || "",
       });
 
-      await createDocument("receipts", {
+      receiptId = await createDocument("receipts", {
         receiptNumber,
         invoiceId,
         invoiceNumber: invoice.invoiceNumber,
@@ -186,7 +204,7 @@ export default function InvoiceDetailPage() {
         companyId: invoice.companyId,
         clientId: invoice.clientId,
         clientName: client?.companyName || "",
-        amount: payForm.amount,
+        amount,
         date: Timestamp.fromDate(new Date(payForm.date)),
         paymentMode: payForm.paymentMode,
         referenceNo: payForm.referenceNo,
@@ -194,8 +212,8 @@ export default function InvoiceDetailPage() {
         createdBy: user?.staffId || "",
       });
 
-      const newPaid = invoice.paidAmount + payForm.amount;
-      const newBalance = invoice.totalAmount - newPaid;
+      const newPaid = round2((fresh.paidAmount ?? 0) + amount);
+      const newBalance = round2(fresh.totalAmount - newPaid);
       const newStatus = newBalance <= 0 ? "paid" : "partial";
 
       await updateDocument("invoices", invoiceId, {
@@ -209,6 +227,11 @@ export default function InvoiceDetailPage() {
       fetchData();
     } catch (error) {
       console.error("Error:", error);
+      // Undo the partial writes so the payment, receipt and invoice totals stay consistent.
+      await Promise.allSettled([
+        paymentId ? deleteDocument("invoicePayments", paymentId) : null,
+        receiptId ? deleteDocument("receipts", receiptId) : null,
+      ]);
       toast("error", "Failed to record payment");
     } finally {
       setSaving(false);
@@ -953,7 +976,7 @@ export default function InvoiceDetailPage() {
           </div>
           <div className="space-y-2">
             <Label>Amount *</Label>
-            <Input type="number" max={invoice.balanceAmount} value={payForm.amount}
+            <Input type="number" min="0.01" step="0.01" max={invoice.balanceAmount} value={payForm.amount}
               onChange={(e) => setPayForm({ ...payForm, amount: Number(e.target.value) })} required />
           </div>
           <div className="grid grid-cols-2 gap-4">
