@@ -67,6 +67,7 @@ export default function InvoiceDetailPage() {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [confirmReverse, setConfirmReverse] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [saving, setSaving] = useState(false);
   const [exportAction, setExportAction] = useState<null | "download" | "print" | "share" | "whatsapp">(null);
   const [payForm, setPayForm] = useState({
@@ -255,6 +256,19 @@ export default function InvoiceDetailPage() {
     } catch (error) {
       console.error("Error:", error);
       toast("error", "Failed to reverse invoice to quotation");
+    }
+  };
+
+  const executeDelete = async () => {
+    setConfirmDelete(false);
+    if (!invoice) return;
+    try {
+      await deleteDocument("invoices", invoiceId);
+      toast("success", `Invoice ${invoice.invoiceNumber} deleted`);
+      router.push(`${base}/invoices`);
+    } catch (error) {
+      console.error("Error:", error);
+      toast("error", "Failed to delete invoice");
     }
   };
 
@@ -547,7 +561,7 @@ export default function InvoiceDetailPage() {
       return window.location.href;
     }
 
-    const docType = invoice.type === "quotation" ? "Quotation" : "Invoice";
+    const docType = invoice.type === "quotation" ? "Quotation" : (invoice.status === "paid" ? "Receipt" : "Invoice");
     const clientName = client?.companyName || "Client";
     const shareUrl = window.location.href;
 
@@ -686,7 +700,7 @@ export default function InvoiceDetailPage() {
         </Link>
         <div className="flex-1">
           <h1 className="text-xl font-bold sm:text-2xl">{invoice.invoiceNumber}</h1>
-          <p className="text-sm text-gray-500">{invoice.type === "quotation" ? "Quotation" : "Invoice"}</p>
+          <p className="text-sm text-gray-500">{invoice.type === "quotation" ? "Quotation" : (invoice.status === "paid" ? "Receipt" : "Invoice")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {invoice.status === "draft" && (
@@ -703,6 +717,11 @@ export default function InvoiceDetailPage() {
           {invoice.type === "invoice" && invoice.convertedFrom && (invoice.paidAmount ?? 0) === 0 && (
             <Button variant="outline" onClick={() => setConfirmReverse(true)}>
               <Undo2 className="h-4 w-4 mr-2 text-orange-600" /> Reverse to Quotation
+            </Button>
+          )}
+          {invoice.type === "invoice" && !invoice.convertedFrom && (invoice.paidAmount ?? 0) === 0 && payments.length === 0 && (
+            <Button variant="outline" onClick={() => setConfirmDelete(true)}>
+              <Trash2 className="h-4 w-4 mr-2 text-red-600" /> Delete
             </Button>
           )}
           <Button variant="outline" onClick={() => setShareOpen(true)}>
@@ -734,7 +753,7 @@ export default function InvoiceDetailPage() {
                 {appGstNumber && <p className="text-sm text-gray-500">GST: {appGstNumber}</p>}
               </div>
               <div className="text-right">
-                <h3 className="text-xl font-bold">{invoice.type === "quotation" ? "QUOTATION" : "INVOICE"}</h3>
+                <h3 className="text-xl font-bold">{invoice.type === "quotation" ? "QUOTATION" : (invoice.status === "paid" ? "RECEIPT" : "INVOICE")}</h3>
                 <p className="mt-1 text-sm text-gray-600">#{invoice.invoiceNumber}</p>
                 <p className="text-sm text-gray-500">Date: {(invoice.date || invoice.createdAt) ? formatDate(new Date(((invoice.date || invoice.createdAt)!).seconds * 1000)) : "—"}</p>
                 {invoice.dueDate && <p className="text-sm text-gray-500">Due: {formatDate(new Date(invoice.dueDate.seconds * 1000))}</p>}
@@ -1106,6 +1125,17 @@ export default function InvoiceDetailPage() {
           </div>
         </div>
       </Dialog>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete Invoice"
+        message="This will permanently delete this invoice. This action cannot be undone."
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+        onConfirm={executeDelete}
+        onCancel={() => setConfirmDelete(false)}
+      />
 
       <ConfirmDialog
         open={confirmReverse}
